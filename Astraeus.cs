@@ -15,6 +15,7 @@ using CosmicVaults.NINA.Astraeus.Controls;
 using CosmicVaults.NINA.Astraeus.Engine;
 using CosmicVaults.NINA.Astraeus.Engine.Autopilot;
 using CosmicVaults.NINA.Astraeus.Engine.Calibration;
+using CosmicVaults.NINA.Astraeus.Engine.Feed;
 using CosmicVaults.NINA.Astraeus.Themes;
 using System;
 using System.ComponentModel;
@@ -45,6 +46,7 @@ namespace CosmicVaults.NINA.Astraeus
         public AutopilotSettingsViewModel AutopilotSettingsViewModel { get; private set; }
         public CalibrationSettingsViewModel CalibrationSettingsViewModel { get; private set; }
         public FeedSettingsViewModel FeedSettingsViewModel { get; private set; }
+        public FeedSettingsViewModel AllSkyFeedSettingsViewModel { get; private set; }
         public Observatory Observatory { get; private set; }
 
         private void Log(string message) => Observatory.Log(message, "system", LogCategory.System);
@@ -113,8 +115,11 @@ namespace CosmicVaults.NINA.Astraeus
             Observatory.TryGetComponent<MasterFrameGenerator>(out MasterFrameGenerator? masterFrameGenerator);
             CalibrationSettingsViewModel = new CalibrationSettingsViewModel(AstraeusSettings, masterFrameGenerator);
 
-            // The feed has no NINA device behind it, so no component handles it.
-            FeedSettingsViewModel = new FeedSettingsViewModel(AstraeusSettings, () => Observatory.Cadence.Signal());
+            // The feeds have no NINA device behind them, so no component handles them.
+            FeedSettingsViewModel = new FeedSettingsViewModel(AstraeusSettings, FeedType.Webcam,
+                () => Observatory.Cadence.Signal());
+            AllSkyFeedSettingsViewModel = new FeedSettingsViewModel(AstraeusSettings, FeedType.AllSky,
+                () => Observatory.Cadence.Signal());
 
             Log("Plugin initializing.");
             _backgroundLoopCancellation = new CancellationTokenSource();
@@ -255,6 +260,7 @@ namespace CosmicVaults.NINA.Astraeus
             AutopilotSettingsViewModel.RefreshDevices();
             CalibrationSettingsViewModel.RefreshAllProperties();
             FeedSettingsViewModel.RefreshAllProperties();
+            AllSkyFeedSettingsViewModel.RefreshAllProperties();
             AstraeusThemeMode.Raise();
         }
 

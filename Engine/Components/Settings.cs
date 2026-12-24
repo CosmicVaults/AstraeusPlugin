@@ -53,7 +53,7 @@ namespace CosmicVaults.NINA.Astraeus.Engine
             Func<Task> pushCurrentSettings)
         {
             if (update.TryApply()) return true;
-            LogWarning($"Ignored a {settingsName} settings update from the server: wrong type for " +
+            LogWarning($"Ignored a {settingsName} settings update from the server: a wrong type or value for " +
                        $"{update.InvalidFieldNames}.", device: "system");
             await pushCurrentSettings();
             return false;

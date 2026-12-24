@@ -33,7 +33,7 @@ namespace CosmicVaults.NINA.Astraeus
             FloatFormatHandling = FloatFormatHandling.Symbol
         };
 
-        private static readonly HttpClient _r2Client = new HttpClient
+        private static readonly HttpClient _r2Client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
         {
             Timeout = System.Threading.Timeout.InfiniteTimeSpan
         };
@@ -625,11 +625,11 @@ namespace CosmicVaults.NINA.Astraeus
 
         /// <summary>IsStorageFull means a 507, the account is over quota. Any other failure returns no URL.</summary>
         public async Task<(string? UploadUrl, string? R2Key, bool IsStorageFull)> PostR2UploadUrlAsync(
-            int capturedImageId, string filename, CancellationToken cancellationToken = default)
+            int capturedImageId, string filename, long sizeBytes, CancellationToken cancellationToken = default)
         {
             string url = $"{baseURL}/api/observatory/r2/upload-url/";
             string json = JsonConvert.SerializeObject(
-                new { captured_image_id = capturedImageId, filename }, jsonSettings);
+                new { captured_image_id = capturedImageId, filename, size_bytes = sizeBytes }, jsonSettings);
             using HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Post, url);
             request.Content = new StringContent(json, Encoding.UTF8, "application/json");
             try
@@ -662,12 +662,24 @@ namespace CosmicVaults.NINA.Astraeus
             }
         }
 
+        private static bool IsSecureUploadUrl(string uploadUrl)
+        {
+            return Uri.TryCreate(uploadUrl, UriKind.Absolute, out Uri? uri) && uri.Scheme == Uri.UriSchemeHttps;
+        }
+
+
         /// <summary>
         /// Rethrows only when cancellationToken is cancelled. Any other failure is logged and returns false.
         /// </summary>
         public async Task<bool> PutR2FileAsync(string uploadUrl, string filePath,
             CancellationToken cancellationToken = default)
         {
+            if (!IsSecureUploadUrl(uploadUrl))
+            {
+                LogWarning("PUT r2 file refused: the server's upload address is not https.");
+                return false;
+            }
+
             try
             {
                 using FileStream fileStream = File.OpenRead(filePath);
@@ -704,6 +716,12 @@ namespace CosmicVaults.NINA.Astraeus
         public async Task<bool> PutR2BytesAsync(string uploadUrl, byte[] data, string contentType,
             CancellationToken cancellationToken = default)
         {
+            if (!IsSecureUploadUrl(uploadUrl))
+            {
+                LogWarning("PUT r2 preview refused: the server's upload address is not https.");
+                return false;
+            }
+
             try
             {
                 using ByteArrayContent content = new ByteArrayContent(data);
@@ -726,7 +744,8 @@ namespace CosmicVaults.NINA.Astraeus
             }
             catch (OperationCanceledException)
             {
-                LogWarning("PUT r2 preview timed out: the upload was too slow to finish in the time its size allows.");
+                LogWarning(
+                    "PUT r2 preview timed out: the upload was too slow to finish in the time its size allows.");
                 return false;
             }
             catch (Exception ex)
@@ -741,7 +760,8 @@ namespace CosmicVaults.NINA.Astraeus
         {
             TimeSpan slowUplinkDuration = TimeSpan.FromSeconds(byteCount / SlowUplinkBytesPerSecond);
             TimeSpan transferTimeout = MinimumTransferTimeout + slowUplinkDuration;
-            CancellationTokenSource timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            CancellationTokenSource timeoutSource =
+                CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeoutSource.CancelAfter(transferTimeout);
             return timeoutSource;
         }

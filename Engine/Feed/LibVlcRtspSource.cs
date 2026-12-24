@@ -455,7 +455,7 @@ namespace CosmicVaults.NINA.Astraeus.Engine.Feed
 
                 // Scaling here makes libvlc insert a scaler, so the frame arrives at its final size and
                 // we never hold or resample a 4K buffer. The size is fixed for the connection, which is
-                // why WebcamFeed rebuilds the source when the configured width changes.
+                // why CameraFeed rebuilds the source when the configured width changes.
                 (int scaledWidth, int scaledHeight) = Fit((int)width, (int)height, _maxWidth);
                 width = (uint)scaledWidth;
                 height = (uint)scaledHeight;

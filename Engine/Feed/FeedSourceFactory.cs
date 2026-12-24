@@ -15,15 +15,15 @@ namespace CosmicVaults.NINA.Astraeus.Engine.Feed
         public static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(15);
 
         /// <summary>The source for these settings, or the reason there isn't one for the caller to show.</summary>
-        public static (IFeedSource? Source, string? Reason) Create(AstraeusSettings settings)
+        public static (IFeedSource? Source, string? Reason) Create(AstraeusSettings settings, FeedType feed)
         {
-            string? url = settings.GetFeedUrl();
+            string? url = settings.GetFeedUrl(feed);
             if (string.IsNullOrWhiteSpace(url))
                 return (null, "No feed URL is set.");
 
-            FeedSourceKind kind = settings.GetFeedSourceKind();
-            string? username = settings.GetFeedUsername();
-            string? password = settings.GetFeedPassword();
+            FeedSourceKind kind = settings.GetFeedSourceKind(feed);
+            string? username = settings.GetFeedUsername(feed);
+            string? password = settings.GetFeedPassword(feed);
 
             switch (kind)
             {
@@ -40,11 +40,16 @@ namespace CosmicVaults.NINA.Astraeus.Engine.Feed
                         return (null, error);
                     // Max width is needed at connect time because it fixes the decoder's buffer
                     // format. Quality isn't, since FeedFrameEncoder applies it per frame.
-                    return (new LibVlcRtspSource(url, username, password, settings.GetFeedMaxWidth()), null);
+                    return (new LibVlcRtspSource(url, username, password, DecodeWidth(settings, feed)), null);
 
                 default:
                     return (null, $"Unknown feed source type {kind}.");
             }
+        }
+
+        public static int DecodeWidth(AstraeusSettings settings, FeedType feed)
+        {
+            return settings.GetFeedMaxWidth(feed);
         }
     }
 }

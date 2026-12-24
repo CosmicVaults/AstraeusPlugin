@@ -9,22 +9,23 @@ using System.Threading.Tasks;
 namespace CosmicVaults.NINA.Astraeus.Engine.Feed
 {
     /// <summary>
-    /// Sends webcam frames to the dashboard.
+    /// Sends a camera's frames to the dashboard. The observatory runs two of these, one for the webcam
+    /// and one for the all-sky camera, and each captures on its own.
     ///
     /// Runs its own loop instead of using the component Update() tick. Observatory.Update awaits each
     /// component in turn, and a capture can take 15-20 s, so an unreachable camera would freeze
     /// mount, focuser and weather updates on every attempt.
     ///
-    /// Only captures while someone has the webcam card open on a dashboard tab
-    /// (TelemetryCadence.FeedSubscribers). The control hub and settings page have no card. The server
-    /// reports the exact count, so capture stops as soon as the last card is hidden, and a closed
+    /// Only sends frames while someone has this camera's card open on a dashboard tab
+    /// (TelemetryCadence.HasSubscribersFor). The control hub and settings page have no card. The server
+    /// reports the exact count, so frames stop as soon as the last card is hidden, and a closed
     /// socket counts as everyone leaving.
     ///
     /// The camera connection stays open for SourceLinger after the last viewer leaves. Rebuilding an
     /// RTSP player costs a handshake and a keyframe wait, which an alt-tab or socket blip isn't worth.
     /// After the linger the source is torn down, freeing the camera's connection slot and decode thread.
     /// </summary>
-    public sealed class WebcamFeed(Observatory observatory, IWebSocketBus webSocketBus)
+    public sealed class CameraFeed(Observatory observatory, IWebSocketBus webSocketBus, FeedType feed)
         : ServiceComponent(observatory, webSocketBus)
     {
 
@@ -60,16 +61,18 @@ namespace CosmicVaults.NINA.Astraeus.Engine.Feed
         // When the last viewer left, for the linger. Null while somebody is watching.
         private DateTime? _idleSince;
 
-        // Whether the loop is capturing, so a new viewer gets a fresh backoff and error state.
-        private bool _isCapturing;
+        // Whether somebody was watching on the last pass, so a new viewer gets a fresh backoff and error state.
+        private bool _wasWatched;
 
         // 1 while a snapshotNow is outstanding. An int so the loop can consume it with one
         // Interlocked.Exchange. It's written on the bus thread and read on the loop thread, and a
         // separate test-then-clear would drop a request that landed in between.
         private int _snapshotRequested;
 
-        public override string DeviceType => "feed";
+        public override string DeviceType => feed == FeedType.AllSky ? "allsky" : "feed";
         public override LogCategory DefaultLogCategory => LogCategory.Equipment;
+
+        private string CameraName => feed == FeedType.AllSky ? "all-sky camera" : "webcam";
 
         // Always false. Observatory.LateUpdate ORs IsBusy across components to pick the global tick
         // rate, and a webcam shouldn't drag the whole dashboard to the fast cadence.
@@ -108,10 +111,10 @@ namespace CosmicVaults.NINA.Astraeus.Engine.Feed
         /// The gate. The feed is on, the socket is open and someone is watching the card. Each of these
         /// signals the cadence when it changes, so the loop can sleep on it instead of polling.
         /// </summary>
-        private bool CanCapture =>
-            Observatory.Settings.IsFeedEnabled() &&
+        private bool IsWatched =>
+            Observatory.Settings.IsFeedEnabled(feed) &&
             Observatory.IsSocketOpen &&
-            Observatory.Cadence.HasFeedSubscribers;
+            Observatory.Cadence.HasSubscribersFor(feed);
 
         protected override async Task HandleCommandAsync(WsCommand command)
         {
@@ -121,14 +124,14 @@ namespace CosmicVaults.NINA.Astraeus.Engine.Feed
                     // The dashboard asks on tab focus and on connect, so this stays cheap. We set a flag
                     // for the loop and reply. Capturing here would let a burst open several
                     // connections to the camera at once.
-                    if (!Observatory.Settings.IsFeedEnabled())
+                    if (!Observatory.Settings.IsFeedEnabled(feed))
                     {
-                        await BroadcastMessageReceivedAsync(command.Id, false, "The feed is not enabled.");
+                        await BroadcastMessageReceivedAsync(command.Id, false, $"The {CameraName} is not enabled.");
                         break;
                     }
-                    if (!Observatory.Cadence.HasFeedSubscribers)
+                    if (!Observatory.Cadence.HasSubscribersFor(feed))
                     {
-                        await BroadcastMessageReceivedAsync(command.Id, false, "Nobody is watching the webcam.");
+                        await BroadcastMessageReceivedAsync(command.Id, false, $"Nobody is watching the {CameraName}.");
                         break;
                     }
                     Interlocked.Exchange(ref _snapshotRequested, 1);
@@ -155,7 +158,7 @@ namespace CosmicVaults.NINA.Astraeus.Engine.Feed
                 {
                     // The loop survives any single failure. An unreachable camera must never stop the
                     // feed for good or disturb an imaging session.
-                    LogError($"Feed loop error: {ex.Message}");
+                    LogError($"The {CameraName} feed loop failed: {ex.Message}");
                     await Task.Delay(MaxBackoff, cancellationToken);
                 }
             }
@@ -163,33 +166,33 @@ namespace CosmicVaults.NINA.Astraeus.Engine.Feed
 
         private async Task TickAsync(CancellationToken cancellationToken)
         {
-            if (!CanCapture)
+            if (!IsWatched)
             {
                 // Drop any outstanding request, or a viewer arriving later would be served a snapshot
                 // asked for long ago.
                 Interlocked.Exchange(ref _snapshotRequested, 0);
+                _wasWatched = false;
                 _idleSince ??= DateTime.UtcNow;
-                _isCapturing = false;
 
                 // A disabled feed releases the camera at once. Otherwise the source is kept until the
                 // linger runs out. Capture has stopped either way.
                 TimeSpan lingerLeft = _idleSince.Value + SourceLinger - DateTime.UtcNow;
-                if (_source != null && (!Observatory.Settings.IsFeedEnabled() || lingerLeft <= TimeSpan.Zero))
+                if (_source != null && (!Observatory.Settings.IsFeedEnabled(feed) || lingerLeft <= TimeSpan.Zero))
                     await DisposeSourceAsync();
 
                 TimeSpan wait = _source != null && lingerLeft > TimeSpan.Zero && lingerLeft < IdleFallback
                     ? lingerLeft
                     : IdleFallback;
-                await Observatory.Cadence.WaitUntilAsync(() => CanCapture, wait, cancellationToken);
+                await Observatory.Cadence.WaitUntilAsync(() => IsWatched, wait, cancellationToken);
                 return;
             }
 
-            if (!_isCapturing)
+            _idleSince = null;
+            if (!_wasWatched)
             {
                 // A viewer has arrived. Earlier failures don't carry over, so the first frame is tried
                 // at once without an inherited backoff.
-                _isCapturing = true;
-                _idleSince = null;
+                _wasWatched = true;
                 _backoff = InitialBackoff;
                 _lastError = null;
                 _consecutiveFailures = 0;
@@ -199,19 +202,24 @@ namespace CosmicVaults.NINA.Astraeus.Engine.Feed
             Interlocked.Exchange(ref _snapshotRequested, 0);
 
             AstraeusSettings settings = Observatory.Settings;
-            FeedFrame? frame = await CaptureAsync(settings, cancellationToken);
-            if (frame is { } captured)
+            SourceFrame? captured = await CaptureAsync(settings, cancellationToken);
+            if (captured is { } frame)
             {
-                await WebSocketBus.SendAsync(new FeedFrameMessage(
-                    FeedFramePayload.FromFrame(captured.Jpeg, captured.Width, captured.Height, captured.CapturedUtc)));
-                _backoff = InitialBackoff;
-                await WaitWhileWatchedAsync(TimeSpan.FromSeconds(settings.GetFeedIntervalSeconds()), cancellationToken);
-                return;
+                FeedFrame? prepared = await PrepareAsync(frame, settings, cancellationToken);
+                if (prepared is { } display)
+                {
+                    await WebSocketBus.SendAsync(new FeedFrameMessage(DeviceType,
+                        FeedFramePayload.FromFrame(display.Jpeg, display.Width, display.Height, display.CapturedUtc)));
+                    _backoff = InitialBackoff;
+                    await WaitWhileWatchedAsync(TimeSpan.FromSeconds(settings.GetFeedIntervalSeconds(feed)),
+                        cancellationToken);
+                    return;
+                }
             }
 
             // Tell the dashboard why the panel is empty so it doesn't quietly go stale. Then back off
             // so a camera that's off for the night isn't hammered every interval.
-            await WebSocketBus.SendAsync(new FeedFrameMessage(
+            await WebSocketBus.SendAsync(new FeedFrameMessage(DeviceType,
                 FeedFramePayload.Failure(_lastError ?? "Could not read a frame")));
             await WaitWhileWatchedAsync(_backoff, cancellationToken);
             _backoff = TimeSpan.FromTicks(Math.Min(_backoff.Ticks * 2, MaxBackoff.Ticks));
@@ -219,14 +227,14 @@ namespace CosmicVaults.NINA.Astraeus.Engine.Feed
 
         private Task WaitWhileWatchedAsync(TimeSpan total, CancellationToken cancellationToken) =>
             Observatory.Cadence.WaitUntilAsync(
-                () => !CanCapture || Volatile.Read(ref _snapshotRequested) == 1, total, cancellationToken);
+                () => !IsWatched || Volatile.Read(ref _snapshotRequested) == 1, total, cancellationToken);
 
-        private async Task<FeedFrame?> CaptureAsync(AstraeusSettings settings, CancellationToken cancellationToken)
+        private async Task<SourceFrame?> CaptureAsync(AstraeusSettings settings, CancellationToken cancellationToken)
         {
             IFeedSource? source = await EnsureSourceAsync(settings);
             if (source == null)
             {
-                _lastError = _unavailableReason ?? "The feed is not configured.";
+                _lastError = _unavailableReason ?? $"The {CameraName} is not configured.";
                 return null;
             }
 
@@ -239,14 +247,9 @@ namespace CosmicVaults.NINA.Astraeus.Engine.Feed
                     await CountFailureAsync();
                     return null;
                 }
-
-                // Encoding is CPU work on the imaging PC, so keep it off the loop's thread. Settings
-                // are read per frame so max width and quality changes apply on the next capture.
-                FeedFrame prepared = await Task.Run(() => FeedFrameEncoder.Prepare(
-                    frame, settings.GetFeedMaxWidth(), settings.GetFeedJpegQuality()), cancellationToken);
                 _lastError = null;
                 _consecutiveFailures = 0;
-                return prepared;
+                return frame;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -254,13 +257,41 @@ namespace CosmicVaults.NINA.Astraeus.Engine.Feed
             }
             catch (Exception ex)
             {
-                // Just the reason, with the host scrubbed out. It reaches the dashboard, and there's
-                // only one feed, so naming the camera would only add its address.
-                _lastError = FeedUrl.RedactCameraDetails(ex.Message, settings.GetFeedUrl());
-                LogWarning($"Feed capture failed: {_lastError}");
-                await CountFailureAsync();
+                await ReportFailureAsync(ex, settings);
                 return null;
             }
+        }
+
+        private async Task<FeedFrame?> PrepareAsync(SourceFrame frame, AstraeusSettings settings,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                // Encoding is CPU work on the imaging PC, so keep it off the loop's thread. Settings
+                // are read per frame so max width and quality changes apply on the next capture.
+                return await Task.Run(() => FeedFrameEncoder.Prepare(
+                    frame, settings.GetFeedMaxWidth(feed), settings.GetFeedJpegQuality(feed)), cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                await ReportFailureAsync(ex, settings);
+                return null;
+            }
+        }
+
+        private async Task ReportFailureAsync(Exception exception, AstraeusSettings settings)
+        {
+            // Just the reason, with the host scrubbed out. It reaches the dashboard on this camera's
+            // own card, so naming the camera would only add its address.
+            string reason = FeedUrl.RedactCameraDetails(exception.Message, settings.GetFeedUrl(feed));
+            if (reason != _lastError)
+                LogWarning($"Could not capture from the {CameraName}: {reason}");
+            _lastError = reason;
+            await CountFailureAsync();
         }
 
         /// <summary>
@@ -270,34 +301,34 @@ namespace CosmicVaults.NINA.Astraeus.Engine.Feed
         private async Task CountFailureAsync()
         {
             if (++_consecutiveFailures < MaxConsecutiveFailures) return;
-            LogWarning($"Feed has failed {_consecutiveFailures} times in a row, so rebuilding the source.");
+            LogDebug($"The {CameraName} has failed {_consecutiveFailures} times in a row, so rebuilding the source.");
             _consecutiveFailures = 0;
             await DisposeSourceAsync();
         }
 
         private async Task<IFeedSource?> EnsureSourceAsync(AstraeusSettings settings)
         {
-            string signature = BuildSourceSignature(settings);
+            string signature = BuildSourceSignature(settings, feed);
             if (_source != null && signature == _sourceSignature) return _source;
 
             await DisposeSourceAsync();
-            (_source, _unavailableReason) = FeedSourceFactory.Create(settings);
+            (_source, _unavailableReason) = FeedSourceFactory.Create(settings, feed);
             _sourceSignature = signature;
             return _source;
         }
 
         /// <summary>
         /// Holds a hash of the password, never the password, so a changed password rebuilds the source
-        /// without keeping another copy of the secret. Max width is included because the RTSP decoder
+        /// without keeping another copy of the secret. The decode width is included because the RTSP decoder
         /// fixes the frame size when it connects. Quality is left out since Prepare reads it every frame.
         /// </summary>
-        private static string BuildSourceSignature(AstraeusSettings settings) =>
+        private static string BuildSourceSignature(AstraeusSettings settings, FeedType feed) =>
             string.Join("|",
-                settings.GetFeedSourceKind().ToString(),
-                settings.GetFeedUrl(),
-                settings.GetFeedUsername(),
-                PasswordFingerprint(settings.GetFeedPassword()),
-                settings.GetFeedMaxWidth().ToString());
+                settings.GetFeedSourceKind(feed).ToString(),
+                settings.GetFeedUrl(feed),
+                settings.GetFeedUsername(feed),
+                PasswordFingerprint(settings.GetFeedPassword(feed)),
+                FeedSourceFactory.DecodeWidth(settings, feed).ToString());
 
         private static string PasswordFingerprint(string? password)
         {
@@ -315,7 +346,7 @@ namespace CosmicVaults.NINA.Astraeus.Engine.Feed
             }
             catch (Exception ex)
             {
-                LogWarning($"Feed source did not shut down cleanly: {ex.Message}");
+                LogWarning($"The {CameraName} connection did not shut down cleanly: {ex.Message}");
             }
             _source = null;
             _sourceSignature = null;

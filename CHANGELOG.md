@@ -1,5 +1,42 @@
 # Astraeus
 
+## 1.2.0
+
+An all-sky camera on your dashboard, fewer roof alerts, and safer uploads.
+
+### New
+
+- **An all-sky camera on the dashboard.** Set one up under ALL-SKY CAMERA on the Astraeus options
+  page, below the webcam. It gets its own dashboard card and Control Hub window and streams on its
+  own, only while somebody is watching it, like the webcam.
+
+### Improvements
+
+- **Fewer roof alerts.** When the Autopilot is not working the roof, a roof left open in unsafe
+  conditions gets its critical alert once it has been open and unsafe for 10 minutes. A roof that
+  closes itself on unsafe, through N.I.N.A.'s Close on unsafe or its own controller, sends no alert.
+
+### Bug Fixes
+
+- **Target and project names no longer make extra folders.** With $$ASTRAEUSTARGETNAME$$ or
+  $$ASTRAEUSPROJECTNAME$$ in your file pattern, a target called "IC 1396 / Elephant's Trunk" saved
+  its frames in an "IC 1396" subfolder. Slashes in those names now become dashes, and characters
+  Windows doesn't allow in file names become underscores, as N.I.N.A. does for its own patterns.
+
+### Security
+
+- **Uploads tell Astraeus their size.** Each frame, preview and calibration master now gives its
+  exact size when it asks for an upload slot, and cloud storage refuses a file of any other size. A
+  file over 1 GiB, far beyond any camera's frame, stays on this machine and the log says why.
+- **Uploads only go to secure addresses.** The plugin uploads only to https addresses, and no longer
+  follows a redirect from Astraeus or cloud storage to somewhere else.
+- **File patterns from the dashboard stay inside your image folder.** A file pattern set on the
+  website with a "." or ".." folder in it is refused, the log says so, and the dashboard shows the
+  patterns N.I.N.A. still has.
+- **Signing out tells you if Astraeus didn't hear it.** If Astraeus can't be reached, or doesn't
+  confirm the sign-in was cancelled, the log says so and points you to Connected devices in Settings
+  on the website, where you can remove this PC.
+
 ## 1.1.1
 
 ### Bug Fixes

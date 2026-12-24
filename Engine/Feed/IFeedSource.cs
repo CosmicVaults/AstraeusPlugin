@@ -21,7 +21,7 @@ namespace CosmicVaults.NINA.Astraeus.Engine.Feed
 
     /// <summary>
     /// CaptureAsync throws on a failed capture, like an unreachable camera, a refused login or a
-    /// response that isn't an image. WebcamFeed catches it, reports the reason to the dashboard and
+    /// response that isn't an image. CameraFeed catches it, reports the reason to the dashboard and
     /// backs off. Null means the capture worked but there was no frame.
     ///
     /// A source should recover from a failed capture on its own. The caller only disposes it after

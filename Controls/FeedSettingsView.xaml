@@ -7,19 +7,19 @@
             <ResourceDictionary.MergedDictionaries>
                 <themes:AstraeusTheme />
             </ResourceDictionary.MergedDictionaries>
+            <BooleanToVisibilityConverter x:Key="BoolToVis" />
         </ResourceDictionary>
     </UserControl.Resources>
 
     <StackPanel>
 
         <ContentControl Margin="0,0,0,20" Style="{DynamicResource Ast.Banner}">
-            <TextBlock Text="Show an all-sky or observatory webcam on the Astraeus dashboard. Frames are captured and sent only while somebody is looking at the webcam card; while nobody is, the camera is left alone."
-                       TextWrapping="Wrap" />
+            <TextBlock Text="{Binding Description}" TextWrapping="Wrap" />
         </ContentControl>
 
         <StackPanel Margin="0,0,0,18" Orientation="Horizontal">
             <CheckBox IsChecked="{Binding IsFeedEnabled, Mode=TwoWay}" />
-            <TextBlock Margin="12,0,0,0" VerticalAlignment="Center" Text="Enable webcam feed" />
+            <TextBlock Margin="12,0,0,0" VerticalAlignment="Center" Text="{Binding EnableLabel}" />
         </StackPanel>
 
         <TextBlock Margin="0,0,0,6" Style="{DynamicResource Ast.Label}" Text="Source type" />
@@ -106,7 +106,7 @@
                     <ContentControl.ToolTip>
                         <TextBlock MaxWidth="360"
                                    TextWrapping="Wrap"
-                                   Text="How often a frame is sent while somebody is looking at the webcam card. Nothing is captured while nobody is. Faster costs bandwidth: every frame goes to each watching browser." />
+                                   Text="How often a frame is sent while somebody is looking at this camera's card. Faster costs bandwidth: every frame goes to each watching browser." />
                     </ContentControl.ToolTip>
                 </ContentControl>
             </StackPanel>

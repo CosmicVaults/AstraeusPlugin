@@ -58,6 +58,14 @@ namespace CosmicVaults.NINA.Astraeus.Engine
         private const string FeedMaxWidthKey = "Astraeus.Feed.MaxWidth";
         private const string FeedJpegQualityKey = "Astraeus.Feed.JpegQuality";
         private const string FeedIntervalSecondsKey = "Astraeus.Feed.IntervalSeconds";
+        private const string IsAllSkyEnabledKey = "Astraeus.AllSky.Enabled";
+        private const string AllSkySourceKindKey = "Astraeus.AllSky.SourceKind";
+        private const string AllSkyUrlKey = "Astraeus.AllSky.Url";
+        private const string AllSkyUsernameKey = "Astraeus.AllSky.Username";
+        private const string AllSkyPasswordKey = "Astraeus.AllSky.Password";
+        private const string AllSkyMaxWidthKey = "Astraeus.AllSky.MaxWidth";
+        private const string AllSkyJpegQualityKey = "Astraeus.AllSky.JpegQuality";
+        private const string AllSkyIntervalSecondsKey = "Astraeus.AllSky.IntervalSeconds";
 
         private const double DefaultCameraCoolingTemperature = -10;
         private const double DefaultMountMinAltitudeDegrees = 10.0;
@@ -698,51 +706,81 @@ namespace CosmicVaults.NINA.Astraeus.Engine
             SetTextSetting(CalibrationMastersOutputFolderKey, path);
         }
 
-        ///////////// Feed (webcam) /////////////
-        // An all-sky or observatory webcam shown on the dashboard. A feed URL is often
+        ///////////// Feeds (webcam and all-sky camera) /////////////
+        // The observatory webcam and the all-sky camera shown on the dashboard. A feed URL is often
         // rtsp://user:pass@host, so these settings stay on this machine and are never sent to or set
         // from the server. Only the frames go to the dashboard.
 
-        public bool IsFeedEnabled()
+        private sealed record FeedKeys(string Enabled, string SourceKind, string Url, string Username,
+            string Password, string MaxWidth, string JpegQuality, string IntervalSeconds);
+
+        private static readonly FeedKeys WebcamKeys = new(
+            Enabled: IsFeedEnabledKey,
+            SourceKind: FeedSourceKindKey,
+            Url: FeedUrlKey,
+            Username: FeedUsernameKey,
+            Password: FeedPasswordKey,
+            MaxWidth: FeedMaxWidthKey,
+            JpegQuality: FeedJpegQualityKey,
+            IntervalSeconds: FeedIntervalSecondsKey);
+
+        private static readonly FeedKeys AllSkyKeys = new(
+            Enabled: IsAllSkyEnabledKey,
+            SourceKind: AllSkySourceKindKey,
+            Url: AllSkyUrlKey,
+            Username: AllSkyUsernameKey,
+            Password: AllSkyPasswordKey,
+            MaxWidth: AllSkyMaxWidthKey,
+            JpegQuality: AllSkyJpegQualityKey,
+            IntervalSeconds: AllSkyIntervalSecondsKey);
+
+        private static FeedKeys KeysFor(FeedType feed) => feed switch
         {
-            return GetBoolSetting(IsFeedEnabledKey, defaultValue: false);
+            FeedType.Webcam => WebcamKeys,
+            FeedType.AllSky => AllSkyKeys,
+            _ => throw new ArgumentOutOfRangeException(nameof(feed), feed, null)
+        };
+
+        public bool IsFeedEnabled(FeedType feed)
+        {
+            return GetBoolSetting(KeysFor(feed).Enabled, defaultValue: false);
         }
 
-        public void SetIsFeedEnabled(bool value)
+        public void SetIsFeedEnabled(FeedType feed, bool value)
         {
-            SetBoolSetting(IsFeedEnabledKey, value);
+            SetBoolSetting(KeysFor(feed).Enabled, value);
         }
 
         /// <summary>Defaults to HttpSnapshot, the kind that needs no decoding.</summary>
-        public FeedSourceKind GetFeedSourceKind()
+        public FeedSourceKind GetFeedSourceKind(FeedType feed)
         {
-            return GetEnumSetting(FeedSourceKindKey, FeedSourceKind.HttpSnapshot);
+            return GetEnumSetting(KeysFor(feed).SourceKind, FeedSourceKind.HttpSnapshot);
         }
 
-        public void SetFeedSourceKind(FeedSourceKind value)
+        public void SetFeedSourceKind(FeedType feed, FeedSourceKind value)
         {
-            SetSetting(FeedSourceKindKey, value.ToString());
+            SetSetting(KeysFor(feed).SourceKind, value.ToString());
         }
 
         /// <summary>Snapshot/MJPEG/RTSP URL.</summary>
-        public string? GetFeedUrl()
+        public string? GetFeedUrl(FeedType feed)
         {
-            return GetTextSetting(FeedUrlKey);
+            return GetTextSetting(KeysFor(feed).Url);
         }
 
-        public void SetFeedUrl(string? value)
+        public void SetFeedUrl(FeedType feed, string? value)
         {
-            SetTextSetting(FeedUrlKey, value);
+            SetTextSetting(KeysFor(feed).Url, value);
         }
 
-        public string? GetFeedUsername()
+        public string? GetFeedUsername(FeedType feed)
         {
-            return GetTextSetting(FeedUsernameKey);
+            return GetTextSetting(KeysFor(feed).Username);
         }
 
-        public void SetFeedUsername(string? value)
+        public void SetFeedUsername(FeedType feed, string? value)
         {
-            SetTextSetting(FeedUsernameKey, value);
+            SetTextSetting(KeysFor(feed).Username, value);
         }
 
         /// <summary>
@@ -750,15 +788,15 @@ namespace CosmicVaults.NINA.Astraeus.Engine
         /// plaintext profile XML. Null when unset or when it can't be decrypted, e.g. in a profile copied
         /// to another machine. That shows up as an auth failure the user can fix.
         /// </summary>
-        public string? GetFeedPassword()
+        public string? GetFeedPassword(FeedType feed)
         {
-            if (!TryGetSetting(FeedPasswordKey, out string? protectedPassword)) return null;
+            if (!TryGetSetting(KeysFor(feed).Password, out string? protectedPassword)) return null;
             return TokenStore.Unprotect(protectedPassword);
         }
 
-        public void SetFeedPassword(string? value)
+        public void SetFeedPassword(FeedType feed, string? value)
         {
-            SetSetting(FeedPasswordKey, TokenStore.Protect(value));
+            SetSetting(KeysFor(feed).Password, TokenStore.Protect(value));
         }
 
         /// <summary>
@@ -766,41 +804,41 @@ namespace CosmicVaults.NINA.Astraeus.Engine
         /// quality 78 is about 35 KB, enough to see if the roof is open or it's clouding over. Clamped
         /// on read so a bad stored value can't flood.
         /// </summary>
-        public int GetFeedMaxWidth()
+        public int GetFeedMaxWidth(FeedType feed)
         {
-            int width = GetIntSetting(FeedMaxWidthKey, DefaultFeedMaxWidth);
+            int width = GetIntSetting(KeysFor(feed).MaxWidth, DefaultFeedMaxWidth);
             return Math.Clamp(width, MinFeedMaxWidth, MaxFeedMaxWidth);
         }
 
-        public void SetFeedMaxWidth(int value)
+        public void SetFeedMaxWidth(FeedType feed, int value)
         {
-            SetIntSetting(FeedMaxWidthKey, Math.Clamp(value, MinFeedMaxWidth, MaxFeedMaxWidth));
+            SetIntSetting(KeysFor(feed).MaxWidth, Math.Clamp(value, MinFeedMaxWidth, MaxFeedMaxWidth));
         }
 
-        public int GetFeedJpegQuality()
+        public int GetFeedJpegQuality(FeedType feed)
         {
-            int quality = GetIntSetting(FeedJpegQualityKey, DefaultFeedJpegQuality);
+            int quality = GetIntSetting(KeysFor(feed).JpegQuality, DefaultFeedJpegQuality);
             return Math.Clamp(quality, MinFeedJpegQuality, MaxFeedJpegQuality);
         }
 
-        public void SetFeedJpegQuality(int value)
+        public void SetFeedJpegQuality(FeedType feed, int value)
         {
-            SetIntSetting(FeedJpegQualityKey, Math.Clamp(value, MinFeedJpegQuality, MaxFeedJpegQuality));
+            SetIntSetting(KeysFor(feed).JpegQuality, Math.Clamp(value, MinFeedJpegQuality, MaxFeedJpegQuality));
         }
 
         /// <summary>
         /// Seconds between frames while somebody is watching. The floor is 2 s because each frame goes to
         /// every watching browser, so this multiplies the server's biggest egress cost. Clamped on read too.
         /// </summary>
-        public int GetFeedIntervalSeconds()
+        public int GetFeedIntervalSeconds(FeedType feed)
         {
-            int seconds = GetIntSetting(FeedIntervalSecondsKey, DefaultFeedIntervalSeconds);
+            int seconds = GetIntSetting(KeysFor(feed).IntervalSeconds, DefaultFeedIntervalSeconds);
             return Math.Clamp(seconds, MinFeedIntervalSeconds, MaxFeedIntervalSeconds);
         }
 
-        public void SetFeedIntervalSeconds(int value)
+        public void SetFeedIntervalSeconds(FeedType feed, int value)
         {
-            SetIntSetting(FeedIntervalSecondsKey, Math.Clamp(value, MinFeedIntervalSeconds, MaxFeedIntervalSeconds));
+            SetIntSetting(KeysFor(feed).IntervalSeconds, Math.Clamp(value, MinFeedIntervalSeconds, MaxFeedIntervalSeconds));
         }
     }
 }

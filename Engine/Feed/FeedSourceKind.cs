@@ -9,10 +9,7 @@ namespace CosmicVaults.NINA.Astraeus.Engine.Feed
     public enum FeedSourceKind
     {
         HttpSnapshot = 0,
-
-        /// <summary>We take the first full part and disconnect.</summary>
         Mjpeg = 1,
-
         Rtsp = 2
     }
 }

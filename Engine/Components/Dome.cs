@@ -221,6 +221,10 @@ namespace CosmicVaults.NINA.Astraeus.Engine
         // someone may be using the open roof. N.I.N.A.'s own "Close on unsafe" setting is what closes
         // an idle roof, and the alert says whether that's on.
 
+        private static readonly TimeSpan OpenWhileUnsafeGrace = TimeSpan.FromMinutes(10);
+
+        private DateTime? _openWhileUnsafeSinceUtc;
+
         // Set once the open-and-unsafe alert is sent. Cleared when conditions go safe or the roof
         // closes, so the alert goes out once per breach.
         private bool _isReportedOpenWhileUnsafe;
@@ -252,6 +256,7 @@ namespace CosmicVaults.NINA.Astraeus.Engine
             bool isRoofOpen = info.ShutterStatus is ShutterState.ShutterOpen or ShutterState.ShutterOpening;
             if (!isRoofOpen)
             {
+                _openWhileUnsafeSinceUtc = null;
                 _isReportedOpenWhileUnsafe = false;
                 _isReportedOpenAfterDawn = false;
                 return;
@@ -269,12 +274,18 @@ namespace CosmicVaults.NINA.Astraeus.Engine
             bool isUnsafe = _safetyMonitor is { IsConnected: true } monitor && !monitor.IsSafe();
             if (!isUnsafe)
             {
+                _openWhileUnsafeSinceUtc = null;
                 _isReportedOpenWhileUnsafe = false;
             }
-            else if (!_isReportedOpenWhileUnsafe)
+            else
             {
-                _isReportedOpenWhileUnsafe = true;
-                ReportRoofOpen("Roof is open and conditions are unsafe, and the autopilot is not watching it.", info);
+                _openWhileUnsafeSinceUtc ??= Observatory.UtcNow;
+                if (!_isReportedOpenWhileUnsafe && Observatory.UtcNow - _openWhileUnsafeSinceUtc >= OpenWhileUnsafeGrace)
+                {
+                    _isReportedOpenWhileUnsafe = true;
+                    ReportRoofOpen($"Roof has been open for {OpenWhileUnsafeGrace.TotalMinutes:F0} minutes while conditions are unsafe, " +
+                                   "and the autopilot is not watching it.", info);
+                }
             }
 
             if (!Observatory.IsAfterDawn())

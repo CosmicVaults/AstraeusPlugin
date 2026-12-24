@@ -85,11 +85,16 @@
             </HeaderedContentControl>
 
             <!--  ===== Feed (webcam) =====  -->
+            <HeaderedContentControl Header="FEED" Style="{DynamicResource Ast.Card}">
+                <local:FeedSettingsView DataContext="{Binding FeedSettingsViewModel}" />
+            </HeaderedContentControl>
+
+            <!--  ===== All-sky camera =====  -->
             <!--  Last card, so it drops the bottom margin the Ast.Card style adds.  -->
             <HeaderedContentControl Margin="0"
-                                    Header="FEED"
+                                    Header="ALL-SKY CAMERA"
                                     Style="{DynamicResource Ast.Card}">
-                <local:FeedSettingsView DataContext="{Binding FeedSettingsViewModel}" />
+                <local:FeedSettingsView DataContext="{Binding AllSkyFeedSettingsViewModel}" />
             </HeaderedContentControl>
 
         </StackPanel>

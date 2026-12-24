@@ -22,7 +22,7 @@ namespace CosmicVaults.NINA.Astraeus.Tests.WebSocket
                 Assert.That(WebSocketBus.IsWorthReplaying(new ProfileListUpdate([], null)), Is.True, "profile list");
                 Assert.That(WebSocketBus.IsWorthReplaying(new DashboardUpdate(new Dictionary<string, object>())), Is.False, "telemetry tick");
                 Assert.That(WebSocketBus.IsWorthReplaying(new NinaConnectionUpdate(true)), Is.False, "N.I.N.A. connection");
-                Assert.That(WebSocketBus.IsWorthReplaying(new FeedFrameMessage(new FeedFramePayload())), Is.False, "feed frame");
+                Assert.That(WebSocketBus.IsWorthReplaying(new FeedFrameMessage("feed", new FeedFramePayload())), Is.False, "feed frame");
             });
         }
     }

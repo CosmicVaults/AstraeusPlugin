@@ -10,10 +10,10 @@ namespace CosmicVaults.NINA.Astraeus.Engine.WebSocket.Messages
     /// </summary>
     public sealed record FeedFrameMessage : WsMessage
     {
-        public FeedFrameMessage(FeedFramePayload payload)
+        public FeedFrameMessage(string device, FeedFramePayload payload)
             : base(
                 type: "preview",
-                device: "feed",
+                device: device,
                 context: "feed_frame",
                 payload: ToJsonElement(new DataPayload<FeedFramePayload>(payload))
             )

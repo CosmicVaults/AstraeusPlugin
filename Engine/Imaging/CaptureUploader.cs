@@ -88,8 +88,8 @@ namespace CosmicVaults.NINA.Astraeus.Engine.Imaging
             if (upload.PreviewJpeg is { Length: > 0 } previewBytes)
             {
                 string previewFilename = ObjectKey.WithExtension(r2Filename, ".jpg");
-                (string? UploadUrl, string? R2Key, bool IsStorageFull) preview =
-                    await client.PostR2UploadUrlAsync(captureId, previewFilename, cancellationToken);
+                (string? UploadUrl, string? R2Key, bool IsStorageFull) preview = 
+                    await client.PostR2UploadUrlAsync(captureId, previewFilename,previewBytes.Length, cancellationToken);
                 if (preview.UploadUrl is { } previewUrl && preview.R2Key is { } previewR2Key
                     && await client.PutR2BytesAsync(previewUrl, previewBytes, "image/jpeg", cancellationToken))
                     previewKey = previewR2Key;
@@ -168,7 +168,7 @@ namespace CosmicVaults.NINA.Astraeus.Engine.Imaging
                 return (null, false);
             }
             (string? UploadUrl, string? R2Key, bool IsStorageFull) target =
-                await client.PostR2UploadUrlAsync(captureId, r2Filename, cancellationToken);
+                await client.PostR2UploadUrlAsync(captureId, r2Filename, new FileInfo(filePath).Length, cancellationToken);
             if (target.IsStorageFull) return (null, true);
             if (target.UploadUrl is not { } uploadUrl || target.R2Key is not { } r2Key)
             {

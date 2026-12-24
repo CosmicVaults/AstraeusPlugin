@@ -97,7 +97,8 @@ While the plugin is enabled and signed in, it keeps a connection to the Astraeus
 - **Your N.I.N.A. profiles:** their names, descriptions and IDs, so the dashboard can offer a
   profile switch and the autopilot only takes projects meant for the loaded profile. Where the
   profile files live is never sent.
-- **Webcam frames,** only while the feed is switched on and someone is watching it on the dashboard.
+- **Webcam and all-sky camera frames,** only while that camera is switched on and someone is watching
+  it on the dashboard.
   The camera's address, username and password never leave this PC.
 - **The plugin's version,** on every request, so the server can tell you when an update is needed.
 

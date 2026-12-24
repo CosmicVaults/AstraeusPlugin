@@ -171,7 +171,8 @@ namespace CosmicVaults.NINA.Astraeus.Engine
             _components.Add(new Rotator(this, WebSocketBus, rotatorMediator));
             _components.Add(new SwitchHub(this, WebSocketBus, switchMediator));
             _components.Add(new Guider(this, WebSocketBus, guiderMediator));
-            _components.Add(new Feed.WebcamFeed(this, WebSocketBus));
+            _components.Add(new Feed.CameraFeed(this, WebSocketBus, Feed.FeedType.Webcam));
+            _components.Add(new Feed.CameraFeed(this, WebSocketBus, Feed.FeedType.AllSky));
             _components.Add(new Settings(this, WebSocketBus));
             _components.Add(new Autopilot.Autopilot(this, WebSocketBus));
             _components.Add(new ProfileManager(this, WebSocketBus));

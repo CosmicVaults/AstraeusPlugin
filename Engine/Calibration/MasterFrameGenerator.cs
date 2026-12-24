@@ -676,7 +676,7 @@ namespace CosmicVaults.NINA.Astraeus.Engine.Calibration
             long fileSize;
             try { fileSize = new FileInfo(savedPath).Length; } catch { fileSize = 0; }
             request.ChecksumSha256 = await TryComputeSha256Async(savedPath, cancellationToken);
-
+            request.SizeBytes = fileSize > 0 ? fileSize : null;
             Report(onStatus, $"Uploading {filename}...");
 
             // A 409 at complete means the PUT bytes didn't land, so we get a fresh URL and try once more.

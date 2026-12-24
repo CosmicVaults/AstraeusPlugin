@@ -32,15 +32,17 @@ namespace CosmicVaults.NINA.Astraeus.Controls
         private const double EstimatedJpegCompressionFactor = 0.42;
 
         private readonly AstraeusSettings _settings;
+        private readonly FeedType _feed;
         private readonly Action? _settingsChanged;
         private bool _isTesting;
         private string _testStatus = string.Empty;
 
         /// <param name="settingsChanged">Raised after any setting is written, so the feed loop can
         /// re-read its gate and its source signature without waiting out a sleep.</param>
-        public FeedSettingsViewModel(AstraeusSettings settings, Action? settingsChanged = null)
+        public FeedSettingsViewModel(AstraeusSettings settings, FeedType feed, Action? settingsChanged = null)
         {
             _settings = settings;
+            _feed = feed;
             _settingsChanged = settingsChanged;
             ClearPasswordCommand = new RelayCommand(() => Password = null, () => HasPassword);
             TestConnectionCommand = new RelayCommand(TestConnection, () => !_isTesting);
@@ -54,18 +56,28 @@ namespace CosmicVaults.NINA.Astraeus.Controls
             new(FeedSourceKind.Rtsp,         "RTSP stream"),
         };
 
+        public bool IsAllSky => _feed == FeedType.AllSky;
+
+        public string Description => IsAllSky
+            ? "Show an all-sky camera on the Astraeus dashboard. Frames are sent only while somebody is " +
+              "looking at the all-sky card, and the camera is left alone while nobody is."
+            : "Show an observatory webcam on the Astraeus dashboard. Frames are captured and sent only while " +
+              "somebody is looking at the webcam card, and the camera is left alone while nobody is.";
+
+        public string EnableLabel => IsAllSky ? "Enable all-sky camera" : "Enable webcam feed";
+
         public bool IsFeedEnabled
         {
-            get => _settings.IsFeedEnabled();
-            set { _settings.SetIsFeedEnabled(value); OnPropertyChanged(); Changed(); }
+            get => _settings.IsFeedEnabled(_feed);
+            set { _settings.SetIsFeedEnabled(_feed, value); OnPropertyChanged(); Changed(); }
         }
 
         public FeedSourceKind SourceKind
         {
-            get => _settings.GetFeedSourceKind();
+            get => _settings.GetFeedSourceKind(_feed);
             set
             {
-                _settings.SetFeedSourceKind(value);
+                _settings.SetFeedSourceKind(_feed, value);
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(UrlHint));
                 Changed();
@@ -74,14 +86,14 @@ namespace CosmicVaults.NINA.Astraeus.Controls
 
         public string? Url
         {
-            get => _settings.GetFeedUrl();
+            get => _settings.GetFeedUrl(_feed);
             set
             {
                 // Credentials pasted into the URL move to the username and the protected password,
                 // so the URL kept in the plain-text profile carries no secret.
                 string? url = FeedUrl.WithoutCredentials(value,
                     out string? embeddedUsername, out string? embeddedPassword);
-                _settings.SetFeedUrl(url);
+                _settings.SetFeedUrl(_feed, url);
                 if (embeddedUsername != null) Username = embeddedUsername;
                 if (embeddedPassword != null) Password = embeddedPassword;
                 OnPropertyChanged();
@@ -91,8 +103,8 @@ namespace CosmicVaults.NINA.Astraeus.Controls
 
         public string? Username
         {
-            get => _settings.GetFeedUsername();
-            set { _settings.SetFeedUsername(value); OnPropertyChanged(); Changed(); }
+            get => _settings.GetFeedUsername(_feed);
+            set { _settings.SetFeedUsername(_feed, value); OnPropertyChanged(); Changed(); }
         }
 
         /// <summary>
@@ -101,10 +113,10 @@ namespace CosmicVaults.NINA.Astraeus.Controls
         /// </summary>
         public string? Password
         {
-            get => _settings.GetFeedPassword();
+            get => _settings.GetFeedPassword(_feed);
             set
             {
-                _settings.SetFeedPassword(value);
+                _settings.SetFeedPassword(_feed, value);
                 OnPropertyChanged(nameof(HasPassword));
                 OnPropertyChanged(nameof(PasswordStatus));
                 ClearPasswordCommand.RaiseCanExecuteChanged();
@@ -112,7 +124,7 @@ namespace CosmicVaults.NINA.Astraeus.Controls
             }
         }
 
-        public bool HasPassword => !string.IsNullOrEmpty(_settings.GetFeedPassword());
+        public bool HasPassword => !string.IsNullOrEmpty(_settings.GetFeedPassword(_feed));
 
         public string PasswordStatus => HasPassword
             ? "A password is stored on this machine and is never sent to Astraeus."
@@ -161,10 +173,10 @@ namespace CosmicVaults.NINA.Astraeus.Controls
 
         public int MaxWidth
         {
-            get => Nearest(WidthOptions, _settings.GetFeedMaxWidth());
+            get => Nearest(WidthOptions, _settings.GetFeedMaxWidth(_feed));
             set
             {
-                _settings.SetFeedMaxWidth(value);
+                _settings.SetFeedMaxWidth(_feed, value);
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(BandwidthEstimate));
                 Changed();
@@ -173,10 +185,10 @@ namespace CosmicVaults.NINA.Astraeus.Controls
 
         public int JpegQuality
         {
-            get => Nearest(QualityOptions, _settings.GetFeedJpegQuality());
+            get => Nearest(QualityOptions, _settings.GetFeedJpegQuality(_feed));
             set
             {
-                _settings.SetFeedJpegQuality(value);
+                _settings.SetFeedJpegQuality(_feed, value);
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(BandwidthEstimate));
                 Changed();
@@ -185,10 +197,10 @@ namespace CosmicVaults.NINA.Astraeus.Controls
 
         public int IntervalSeconds
         {
-            get => Nearest(IntervalOptions, _settings.GetFeedIntervalSeconds());
+            get => Nearest(IntervalOptions, _settings.GetFeedIntervalSeconds(_feed));
             set
             {
-                _settings.SetFeedIntervalSeconds(value);
+                _settings.SetFeedIntervalSeconds(_feed, value);
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(BandwidthEstimate));
                 Changed();
@@ -257,7 +269,7 @@ namespace CosmicVaults.NINA.Astraeus.Controls
             string result;
             try
             {
-                (IFeedSource? source, string? unavailableReason) = FeedSourceFactory.Create(_settings);
+                (IFeedSource? source, string? unavailableReason) = FeedSourceFactory.Create(_settings, _feed);
                 await using IFeedSource? ownedSource = source;
                 if (ownedSource == null)
                 {
@@ -289,7 +301,7 @@ namespace CosmicVaults.NINA.Astraeus.Controls
             catch (Exception ex)
             {
                 // The exception may quote the URL, which can carry the camera password.
-                result = $"Failed: {FeedUrl.RedactCameraDetails(ex.Message, _settings.GetFeedUrl())}";
+                result = $"Failed: {FeedUrl.RedactCameraDetails(ex.Message, _settings.GetFeedUrl(_feed))}";
             }
 
             FinishTestOnUi(result);

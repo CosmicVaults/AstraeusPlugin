@@ -20,10 +20,10 @@ namespace CosmicVaults.NINA.Astraeus.Engine
 
             IImageFileSettings imageFileSettings = Profile!.ImageFileSettings;
             SettingsUpdateBatch update = new SettingsUpdateBatch(data)
-                .String("file_pattern", value => SetFilePatternOnOptionsPage("FilePattern", value))
-                .String("file_pattern_dark", value => SetFilePatternOnOptionsPage("FilePatternDARK", value))
-                .String("file_pattern_bias", value => SetFilePatternOnOptionsPage("FilePatternBIAS", value))
-                .String("file_pattern_flat", value => SetFilePatternOnOptionsPage("FilePatternFLAT", value))
+                .PathPattern("file_pattern", value => SetFilePatternOnOptionsPage("FilePattern", value))
+                .PathPattern("file_pattern_dark", value => SetFilePatternOnOptionsPage("FilePatternDARK", value))
+                .PathPattern("file_pattern_bias", value => SetFilePatternOnOptionsPage("FilePatternBIAS", value))
+                .PathPattern("file_pattern_flat", value => SetFilePatternOnOptionsPage("FilePatternFLAT", value))
                 .EnumNumber<FileTypeEnum>("file_type", value => imageFileSettings.FileType = value)
                 .EnumNumber<TIFFCompressionTypeEnum>("tiff_compression_type",
                     value => imageFileSettings.TIFFCompressionType = value)

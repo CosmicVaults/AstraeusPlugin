@@ -1,3 +1,4 @@
+using CosmicVaults.NINA.Astraeus.Engine.Feed;
 using CosmicVaults.NINA.Astraeus.Engine.WebSocket;
 using CosmicVaults.NINA.Astraeus.Engine.WebSocket.Messages;
 using System;
@@ -36,6 +37,7 @@ namespace CosmicVaults.NINA.Astraeus.Engine
         // Written on the socket's receive thread, read on the background loop and the feed loop.
         private int _subscribers;
         private int _feedSubscribers;
+        private int _allSkySubscribers;
         private long _serverTickTicks = DefaultTick.Ticks;
 
         // The wake-up. Swapped for a fresh one on every Signal(), so every waiter on the old one is
@@ -63,6 +65,8 @@ namespace CosmicVaults.NINA.Astraeus.Engine
         /// <summary>Of those, the tabs showing the webcam card. Zero while the socket is closed.</summary>
         public int FeedSubscribers => Volatile.Read(ref _feedSubscribers);
 
+        public int AllSkySubscribers => Volatile.Read(ref _allSkySubscribers);
+
         public bool HasSubscribers => Subscribers > 0;
 
         /// <summary>
@@ -70,6 +74,15 @@ namespace CosmicVaults.NINA.Astraeus.Engine
         /// camera connection slot for nothing.
         /// </summary>
         public bool HasFeedSubscribers => FeedSubscribers > 0;
+
+        public bool HasAllSkySubscribers => AllSkySubscribers > 0;
+
+        public bool HasSubscribersFor(FeedType feed) => feed switch
+        {
+            FeedType.Webcam => HasFeedSubscribers,
+            FeedType.AllSky => HasAllSkySubscribers,
+            _ => throw new ArgumentOutOfRangeException(nameof(feed), feed, null)
+        };
 
         /// <summary>
         /// The gap between frames while somebody is watching. The server's tickRateMs is a ceiling we may go
@@ -155,6 +168,7 @@ namespace CosmicVaults.NINA.Astraeus.Engine
         {
             Volatile.Write(ref _subscribers, 0);
             Volatile.Write(ref _feedSubscribers, 0);
+            Volatile.Write(ref _allSkySubscribers, 0);
             Volatile.Write(ref _serverTickTicks, DefaultTick.Ticks);
             Signal();
         }
@@ -167,6 +181,7 @@ namespace CosmicVaults.NINA.Astraeus.Engine
             int subscribers = ReadCount(command.Payload, "subscribers", Subscribers);
             // An older server sends only one count, so everyone is treated as a webcam viewer.
             int feedSubscribers = ReadCount(command.Payload, "feedSubscribers", subscribers);
+            int allSkySubscribers = ReadCount(command.Payload, "allSkySubscribers", 0);
 
             TimeSpan tick = TimeSpan.FromTicks(Volatile.Read(ref _serverTickTicks));
             if (command.Payload.TryGetProperty("tickRateMs", out JsonElement tickRate) &&
@@ -175,6 +190,7 @@ namespace CosmicVaults.NINA.Astraeus.Engine
 
             Volatile.Write(ref _subscribers, subscribers);
             Volatile.Write(ref _feedSubscribers, feedSubscribers);
+            Volatile.Write(ref _allSkySubscribers, allSkySubscribers);
             Volatile.Write(ref _serverTickTicks, tick.Ticks);
 
             // Always signal. A keepalive with the same counts costs one loop pass that publishes nothing.

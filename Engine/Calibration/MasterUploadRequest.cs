@@ -36,5 +36,7 @@ namespace CosmicVaults.NINA.Astraeus.Engine.Calibration
         [JsonProperty("bit_depth")] public int? BitDepth { get; set; }
         [JsonProperty("nina_profile_name")] public string? NinaProfileName { get; set; }
         [JsonProperty("checksum_sha256")] public string? ChecksumSha256 { get; set; } // 64 hex
+        
+        [JsonProperty("size_bytes")] public long? SizeBytes { get; set; }
     }
 }

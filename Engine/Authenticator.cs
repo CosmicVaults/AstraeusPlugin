@@ -7,7 +7,6 @@ using System.Net.Http;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
-
 using NINA.Profile.Interfaces;
 
 namespace CosmicVaults.NINA.Astraeus.Engine
@@ -382,10 +381,17 @@ namespace CosmicVaults.NINA.Astraeus.Engine
                             {
                                 ["token"] = refreshToken!, ["client_id"] = ServerEndpoints.OAuthClientId,
                             }));
+                        if (!response.IsSuccessStatusCode)
+                        {
+                            LogWarning($"Signed out on this PC, but the server did not confirm the sign-in was " +
+                                       $"revoked ({response.StatusCode}). Remove this PC under Connected devices " +
+                                       "in Settings on the website.");
+                        }
                     }
                     catch (Exception ex)
                     {
-                        LogError($"Could not revoke token server-side: {ex.Message}");
+                        LogError($"Signed out on this PC, but the server could not be reached to revoke the " +
+                                 $"sign-in ({ex.Message}). Remove this PC under Connected devices in Settings on the website.");
                     }
                 }
 

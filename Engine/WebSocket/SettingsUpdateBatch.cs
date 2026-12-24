@@ -69,6 +69,25 @@ namespace CosmicVaults.NINA.Astraeus.Engine.WebSocket
             return this;
         }
 
+        public SettingsUpdateBatch PathPattern(string name, Action<string> apply)
+        {
+            JsonFieldState state = JsonFields.ReadString(_data, name, out string value);
+            if (state == JsonFieldState.Valid && HasDotOnlySegment(value)) state = JsonFieldState.Invalid;
+            Collect(name, state, () => apply(value));
+            return this;
+        }
+
+        private static bool HasDotOnlySegment(string pattern)
+        {
+            foreach (string segment in pattern.Split('\\', '/'))
+            {
+                string trimmed = segment.Trim();
+                if (trimmed.Length > 0 && trimmed.Trim('.').Length == 0) return true;
+            }
+            return false;
+        }
+
+
         public SettingsUpdateBatch EnumNumber<TEnum>(string name, Action<TEnum> apply) where TEnum : struct, Enum
         {
             JsonFieldState state = JsonFields.ReadEnumNumber(_data, name, out TEnum value);
@@ -99,6 +118,7 @@ namespace CosmicVaults.NINA.Astraeus.Engine.WebSocket
             {
                 setter();
             }
+
             return true;
         }
 
